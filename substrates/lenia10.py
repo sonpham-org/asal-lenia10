@@ -9,6 +9,21 @@ def inv_sigmoid(x):
     return jnp.log(x) - jnp.log1p(-x)
 
 
+# ARC color palette (0-9)
+ARC_COLORMAP = jnp.array([
+    [0, 0, 0],           # 0: black
+    [0, 116, 217],       # 1: blue
+    [255, 65, 54],       # 2: red
+    [46, 204, 64],       # 3: green
+    [255, 220, 0],       # 4: yellow
+    [170, 170, 170],     # 5: grey
+    [240, 18, 190],      # 6: magenta
+    [255, 133, 27],      # 7: orange
+    [127, 219, 255],     # 8: azure/light blue
+    [135, 12, 37],       # 9: maroon
+], dtype=jnp.float32)
+
+
 """
 The Lenia10 substrate for ARC.
 10-channel discrete cellular automaton where each channel represents one of the 10 ARC colors.
@@ -88,25 +103,22 @@ class Lenia10():
     
     def render_state(self, state, params, img_size=None):
         """
-        Render the state as a discrete color grid.
+        Render the state as an RGB image for CLIP.
         
         Returns:
-            img: (H, W) array with values 0-9 representing ARC colors
+            img: (H, W, 3) array with RGB values in [0, 1]
         """
         # Convert one-hot (H, W, 10) to discrete colors (H, W)
-        img = jnp.argmax(state['img'], axis=-1)
+        discrete_colors = jnp.argmax(state['img'], axis=-1)
+        
+        # Map discrete colors to RGB using ARC colormap
+        rgb_img = ARC_COLORMAP[discrete_colors] / 255.0  # (H, W, 3) in [0, 1]
         
         if img_size is not None:
-            # Resize using nearest neighbor to preserve discrete colors
-            img_expanded = img[..., None]  # (H, W, 1)
-            img_resized = jax.image.resize(
-                img_expanded.astype(jnp.float32), 
-                (img_size, img_size, 1), 
-                method='nearest'
-            )
-            img = img_resized[..., 0].astype(jnp.int32)
+            # Resize using nearest neighbor to preserve sharp color boundaries
+            rgb_img = jax.image.resize(rgb_img, (img_size, img_size, 3), method='nearest')
         
-        return img
+        return rgb_img
     
     def get_color_grid(self, state):
         """
